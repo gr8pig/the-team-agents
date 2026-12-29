@@ -4,6 +4,7 @@ import json
 import multiprocessing
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -275,7 +276,8 @@ class RunnerIntegrationTest(BudgetFixture):
         process = subprocess.Popen(['bash',str(ROOT/'runners/queue-worker.sh'),'beacon'],
                                    env={**self.env,'RUNNER_ROOT':str(queue.parent),'AGENT_JOB_BIN':str(worker),
                                         'QUEUE_POLL_SECONDS':'1','QUEUE_BUDGET_RETRY_SECONDS':'1'},
-                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                                   start_new_session=True)
         try:
             deadline = time.monotonic()+5
             while not (queue/'blocked/t_001.json').exists() and time.monotonic()<deadline: time.sleep(.05)
@@ -286,7 +288,8 @@ class RunnerIntegrationTest(BudgetFixture):
             while not (queue/'done/t_001.json').exists() and time.monotonic()<deadline: time.sleep(.05)
             self.assertTrue((queue/'done/t_001.json').exists())
         finally:
-            process.terminate()
+            # The whole group: a surviving child could still write while the temp dir is removed.
+            os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=5)
 
 

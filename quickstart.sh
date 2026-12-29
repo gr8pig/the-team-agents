@@ -12,8 +12,8 @@ for tool in python3 node npm; do
 done
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
   || { echo "Python 3.11 or newer is required." >&2; exit 1; }
-node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=12)?0:1)' \
-  || { echo "Node 22.12 or newer is required." >&2; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=18)?0:1)' \
+  || { echo "Node 22.18 or newer is required." >&2; exit 1; }
 
 if [ ! -d surface/ui/node_modules ]; then
   echo "Installing dashboard dependencies (first run only)..."

@@ -3,7 +3,8 @@
 ## Reporting a problem
 
 Please use GitHub's private vulnerability reporting (the **Security** tab, then
-**Report a vulnerability**). Do not open a public issue for a security problem.
+**Report a vulnerability**). If that button is not there, open an issue asking for a
+private contact, with no details. Never describe a security problem in a public issue.
 
 ## Before you self-host
 

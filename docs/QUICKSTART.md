@@ -6,7 +6,7 @@ data**, makes **no model calls** and needs **no API keys**, server or Docker. No
 ## Requirements
 
 - Python 3.11 or newer
-- Node 22.12 or newer, with npm
+- Node 22.18 or newer, with npm
 
 ## Start
 

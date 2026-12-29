@@ -64,7 +64,7 @@ claim because the benchmark it cites cannot be checked. Lumen is simply done.
 07:46. Two answers and one "drop the claim". Coffee.
 
 12:10. A job that was queued overnight has a branch waiting. Tests pass; the diff is
-small; main is untouched, because agents cannot push to it.
+small; main is untouched, because the runner only pushes agent branches.
 
 17:30. The office view shows one floor quiet for two days. Its floor journal says why:
 it is waiting on a credential that only a human should hand out. Fair enough.

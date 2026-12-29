@@ -4,9 +4,10 @@
 
 **Run a small company of AI coding agents on one server you own, and stay the person in charge.**
 
+[![CI](https://github.com/gr8pig/the-team-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/gr8pig/the-team-agents/actions/workflows/ci.yml)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)
-![Node 22.12+](https://img.shields.io/badge/node-22.12%2B-5FA04E)
+![Node 22.18+](https://img.shields.io/badge/node-22.18%2B-5FA04E)
 ![API dependencies: none](https://img.shields.io/badge/API%20dependencies-stdlib%20only-lightgrey)
 
 [Quick start](#quick-start) · [What you get](#what-you-get) · [How it works](#how-it-works) · [The story](docs/STORY.md) · [Docs](docs/README.md)
@@ -28,7 +29,8 @@ The Team is the glue that fixes that on a single Linux box:
 - **Agents ask, you answer.** Questions that need a human land in a decision register
   and a "needs you" list. An answer is recorded. It is never executed by itself.
 - **Work is fenced in.** Every run happens as a low-privilege user, in its own git
-  worktree, on its own `agent/…` branch. Agents cannot push to `main`.
+  worktree, on its own `agent/…` branch, and the runner pushes only that branch. Turn on
+  branch protection so nothing else can reach `main`.
 - **Money is reserved before it is spent.** Per-project budgets, off-peak queueing, and
   unknown costs shown as unknown instead of free.
 - **You can see all of it from your phone.**
@@ -43,7 +45,7 @@ cd the-team-agents
 ./quickstart.sh
 ```
 
-Then open <http://localhost:3012>. You need Python 3.11+ and Node 22.12+.
+Then open <http://localhost:3012>. You need Python 3.11+ and Node 22.18+.
 
 More in [docs/QUICKSTART.md](docs/QUICKSTART.md), including how to add your own project.
 To run it for real on a VPS, see [docs/DEPLOY.md](docs/DEPLOY.md).
