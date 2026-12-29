@@ -1,0 +1,45 @@
+# Serves the built dashboard and forwards /api/team/* to the Team API.
+# Everything except /healthz is behind basic auth. Set TEAM_UI_USER and
+# TEAM_UI_PASSWORD_HASH (create the hash with `caddy hash-password`), and put
+# TLS in front of this listener before exposing it beyond your own machine.
+{
+	admin off
+}
+
+:8080 {
+	@needsAuth not path /healthz
+	basic_auth @needsAuth {
+		{$TEAM_UI_USER} {$TEAM_UI_PASSWORD_HASH}
+	}
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Cache-Control "no-store"
+	}
+
+	# The Team API listens on a unix socket mounted at /run/team. handle_path
+	# strips /api/team, so /api/team/overview -> /overview.
+	handle_path /api/team/* {
+		reverse_proxy unix//run/team/team.sock
+	}
+	handle /api/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv/ui
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=the-team runner housekeeping (daily 04:10 Europe/Berlin)
+
+[Timer]
+OnCalendar=*-*-* 04:10:00 Europe/Berlin
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,19 @@
+{
+  "models": {
+    "deepseek-v4-flash": {
+      "id": "deepseek-flash-peak-2026-10-13",
+      "input_usd_per_million": 0.3,
+      "cached_input_usd_per_million": 0.006,
+      "output_usd_per_million": 1.2
+    },
+    "deepseek-flash": {
+      "id": "deepseek-flash-peak-2026-10-13",
+      "input_usd_per_million": 0.3,
+      "cached_input_usd_per_million": 0.006,
+      "output_usd_per_million": 1.2
+    }
+  },
+  "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+  "verified_at": "2026-10-13",
+  "note": "Conservative peak-rate estimate for every run; actual off-peak billing can be lower. No inferred prices for unknown models."
+}

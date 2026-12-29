@@ -1,0 +1,18 @@
+[Unit]
+Description=Review one colleague improvement suggestion within daily capacity
+After=the-team-api.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/the-team/team-api.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /srv/the-team/scripts/office-idea-review.py --once
+User=root
+Group=team-ui
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/the-team/state
+TimeoutStartSec=120
+MemoryMax=128M

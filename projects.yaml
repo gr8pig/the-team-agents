@@ -1,0 +1,194 @@
+# The project registry: the single source of truth for the dashboard, provisioning
+# and the API. Add a project here and it gets a board, a memory bank, a profile and a page.
+# Every project below is a fictional example. Replace them with your own.
+version: 1
+updated: 2026-12-29
+projects:
+  - id: harbor
+    name: Harbor
+    tagline: "Property-management platform: leases, maintenance, owner reporting"
+    status: active
+    kind: product
+    roots: [~/code/harbor]
+    repo: {remote: "git@github.com:your-org/harbor.git", default_branch: main}
+    board: harbor
+    bank: harbor
+    profile: harbor
+    runner: run-harbor
+    links: []
+    subprojects: []
+    domains:
+      -
+        id: leasing
+        name: "Leasing"
+        summary: "Applications, contracts and renewals."
+        paths: [src/features/leasing]
+        labels: [leasing]
+      -
+        id: maintenance
+        name: "Maintenance"
+        summary: "Work orders, vendors and inspections."
+        paths: [src/features/maintenance]
+        labels: [maintenance]
+      -
+        id: data-model
+        name: "Data model"
+        summary: "Canonical entities and migrations."
+        paths: [src/models]
+        labels: [data-model]
+      -
+        id: integrations
+        name: "Integrations"
+        summary: "Read-only accounting and messaging connectors."
+        paths: [src/features/sync]
+        labels: [integration]
+  - id: beacon
+    name: Beacon
+    tagline: "Computer-vision research: labelling, blind review, benchmarks"
+    status: active
+    kind: research-programme
+    roots: [~/code/beacon]
+    repo: {remote: "git@github.com:your-org/beacon.git", default_branch: main}
+    board: beacon
+    bank: beacon
+    profile: beacon
+    runner: run-beacon
+    links: []
+    subprojects: []
+    domains:
+      -
+        id: labelling
+        name: "Labelling"
+        summary: "Frame sampling and annotation."
+        paths: [labelling]
+        labels: [labelling]
+      -
+        id: benchmarks
+        name: "Benchmarks"
+        summary: "Held-out evaluation and reports."
+        paths: [benchmarks]
+        labels: [benchmark, eval]
+      -
+        id: outreach
+        name: "Outreach"
+        summary: "Partner and community follow-up."
+        paths: [docs/outreach]
+        labels: [outreach]
+  - id: ledger
+    name: Ledger
+    tagline: "Lending back-office dashboard"
+    status: active
+    kind: product
+    roots: [~/code/ledger]
+    repo: {remote: "git@github.com:your-org/ledger.git", default_branch: main}
+    board: ledger
+    bank: ledger
+    profile: ledger
+    runner: null
+    links: []
+    subprojects: []
+    domains:
+      -
+        id: portfolio
+        name: "Portfolio"
+        summary: "Loan book ingestion and views."
+        paths: [src/portfolio]
+        labels: [portfolio]
+      -
+        id: reporting
+        name: "Reporting"
+        summary: "Cash-flow and risk reports."
+        paths: [exports]
+        labels: [reporting]
+  - id: kiln
+    name: Kiln
+    tagline: "ML efficiency research: quantisation and compressed caches"
+    status: active
+    kind: research-programme
+    roots: [~/code/kiln]
+    repo: {remote: null, default_branch: main}
+    board: kiln
+    bank: kiln
+    profile: kiln
+    runner: null
+    links: []
+    subprojects: []
+  - id: lumen
+    name: Lumen
+    tagline: "Marketing website, CMS and enquiry pipeline"
+    status: active
+    kind: product
+    roots: [~/code/lumen]
+    repo: {remote: "git@github.com:your-org/lumen.git", default_branch: main}
+    board: lumen
+    bank: lumen
+    profile: lumen
+    runner: null
+    links: []
+    subprojects: []
+  - id: quill
+    name: Quill
+    tagline: "Independent publishing studio: site and assets"
+    status: active
+    kind: studio
+    roots: [~/code/quill]
+    repo: {remote: null, default_branch: main}
+    board: quill
+    bank: quill
+    profile: quill
+    runner: null
+    links: []
+    subprojects: [almanac]
+  - id: almanac
+    name: Almanac
+    tagline: "Book and audiobook production under Quill"
+    status: active
+    kind: subproject
+    parent: quill
+    roots: [~/code/almanac]
+    repo: {remote: null, default_branch: null}
+    board: almanac
+    bank: almanac
+    profile: almanac
+    runner: null
+    links: []
+    subprojects: []
+  - id: orbit
+    name: Orbit
+    tagline: "Desktop assistant overlay"
+    status: active
+    kind: product
+    roots: [~/code/orbit]
+    repo: {remote: null, default_branch: main}
+    board: orbit
+    bank: orbit
+    profile: orbit
+    runner: null
+    links: []
+    subprojects: []
+  - id: tidal
+    name: Tidal
+    tagline: "Systematic-trading research (no live orders)"
+    status: active
+    kind: research-programme
+    roots: [~/code/tidal]
+    repo: {remote: null, default_branch: main}
+    board: tidal
+    bank: tidal
+    profile: tidal
+    runner: null
+    links: []
+    subprojects: []
+  - id: anvil
+    name: Anvil
+    tagline: "Planned decision-model programme (no repository yet)"
+    status: planned
+    kind: research-programme
+    roots: []
+    repo: {remote: null, default_branch: null}
+    board: anvil
+    bank: anvil
+    profile: anvil
+    runner: null
+    links: []
+    subprojects: []

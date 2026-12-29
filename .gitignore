@@ -1,0 +1,18 @@
+# secrets and local state
+*.env
+.env*
+!*.env.example
+!.env.example
+state/
+*.sqlite3
+*.db
+*.pem
+*.key
+
+# build output
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/

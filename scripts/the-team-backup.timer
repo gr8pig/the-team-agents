@@ -1,0 +1,10 @@
+[Unit]
+Description=the-team nightly backup (03:30 Europe/Berlin)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Europe/Berlin
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updated": "2026-12-29",
+  "note": "Which Claude sign-in each office floor works from. Names and paths only: a token never goes in this file or this repo. A floor not listed under floors works from default_account. To give a floor its own lane, add an account here and name it under floors.",
+  "default_account": "default",
+  "accounts": {
+    "default": {
+      "label": "Default Claude account",
+      "state_dir": "/srv/ai-runners/shared/claude-pro",
+      "env_file": "/srv/ai-runners/office/agent.env",
+      "daily_turn_cap": 40
+    }
+  },
+  "floors": {}
+}

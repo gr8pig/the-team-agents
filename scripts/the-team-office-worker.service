@@ -1,0 +1,32 @@
+[Unit]
+Description=The Team Isometric Office Claude Pro Reasoning Worker
+After=network-online.target the-team-api.service
+Wants=the-team-api.service
+
+[Service]
+Type=simple
+User=run-office
+Group=team-office
+WorkingDirectory=/srv/ai-runners/office
+Environment=HOME=/srv/ai-runners/office
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OFFICE_API_TOKEN_FILE=/srv/ai-runners/office/api.token
+Environment=OFFICE_CLAUDE_GUARD=/srv/ai-runners/office/lib/claude_subscription.py
+Environment=TEAM_OFFICE_CHAT_DB=/srv/the-team/state/office/office_chat.sqlite3
+Environment=TEAM_IDEAS_DB=/srv/the-team/state/ideas/ideas.sqlite3
+Environment=TEAM_PROFILES_SOURCE_DIR=/srv/the-team/profiles
+Environment=TEAM_HERMES_PROFILES_DIR=/srv/the-team/profiles
+Environment=TEAM_CLAUDE_STATE_DIR=/srv/ai-runners/shared/claude-pro
+Environment=TEAM_RUNNER_ROOT=/srv/ai-runners
+Environment=TEAM_OFFICE_DAILY_TURNS=40
+EnvironmentFile=/srv/ai-runners/office/agent.env
+EnvironmentFile=-/srv/ai-runners/office/github.env
+ExecStart=/usr/bin/python3 /srv/the-team/scripts/office-claude-worker.py --loop --env-file /dev/null --claude-env-file /srv/ai-runners/office/agent.env
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0002
+
+[Install]
+WantedBy=multi-user.target

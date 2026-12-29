@@ -1,0 +1,254 @@
+# ai-platform policy — machine-readable form.
+#
+# Wrappers (`runners/agent-job`, `scripts/*`) enforce this file; it is not merely
+# prompt text. Deployed copy lives at /etc/ai-platform/policy.yaml.
+#
+# Source plan: README_HERMES_MULTI_AGENT_VPS_WITH_HINDSIGHT.md §22 (routing),
+# §24 (risk classes), §37/#64 (forbidden actions), §65 (policy file).
+
+version: 1
+updated: "2026-09-17"
+
+# ---------------------------------------------------------------------------
+# Risk classes (§24)
+# ---------------------------------------------------------------------------
+risk_classes:
+  low:
+    flow: [agent, tests, automated_review, pull_request, ci, merge]
+    human_required: false
+    second_model_required: false
+    concurrency_limit: 2
+    examples:
+      - documentation and copy changes
+      - isolated CSS or styling that cannot affect behaviour
+      - tests only (no production code touched)
+      - minor refactor covered by a strong existing regression suite
+
+  medium:
+    flow: [agent, tests, second_model_review, pull_request, ci, human_merge]
+    human_required: true
+    second_model_required: true
+    concurrency_limit: 2
+    examples:
+      - application business logic
+      - a new or changed API endpoint
+      - schema-consuming code
+      - asynchronous worker behaviour
+      - adding or upgrading a non-security dependency
+
+  high:
+    flow:
+      - agent_plan
+      - human_approves_plan
+      - implementation_worktree
+      - tests
+      - second_model_security_review
+      - pull_request
+      - ci_and_security_checks
+      - human_code_review
+      - staging
+      - human_production_approval
+    human_required: true
+    human_plan_approval_required: true
+    second_model_required: true
+    security_review_required: true
+    concurrency_limit: 1
+    examples:
+      - authentication
+      - authorization and tenant isolation
+      - billing or payments
+      - data deletion or destructive migration
+      - database schema migration
+      - production infrastructure
+      - secrets handling
+      - CI/CD pipelines and branch protection
+      - user data or research/participant data privacy
+      - remote code execution surfaces
+
+# ---------------------------------------------------------------------------
+# Worker routing (§22) — start here, then re-route from measured evidence
+# ---------------------------------------------------------------------------
+worker_routing:
+  claude:
+    runner: agent-claude
+    auth: claudeai                     # Claude Pro server token; both project runners
+    prefer_for:
+      - difficult debugging
+      - changes spanning many files
+      - unfamiliar repository archaeology
+      - subtle architecture changes
+      - complicated TypeScript/Python interactions
+      - security review
+      - pull-request review
+      - understanding an existing implementation before modifying it
+
+  codex:
+    runner: agent-codex
+    auth: deepseek                     # shared DeepSeek wallet, budgeted (GATES.md G2)
+    prefer_for:
+      - independent second implementation
+      - repetitive transformations
+      - self-contained backend tasks
+      - generating alternatives
+      - refactors with strong tests
+      - cost-conscious parallel exploration
+      - independent reviewer role
+
+  hermes:
+    runner: native                     # Hermes subagents, no host runner account
+    prefer_for:
+      - decomposition
+      - web research
+      - documentation
+      - codebase research
+      - small bounded changes
+      - task coordination and status reporting
+      - building structured handoffs
+
+  measurement:
+    review_after_tasks: 50
+    record: [engine, task_type, success_first_try, review_findings, runtime, token_cost,
+             human_intervention, regressions]
+    rule: route_on_evidence_not_model_mythology
+
+# ---------------------------------------------------------------------------
+# Review requirements (§23)
+# ---------------------------------------------------------------------------
+review:
+  low:
+    reviewer: automated
+    second_model: false
+    human: false
+  medium:
+    reviewer: second_model
+    second_model: true
+    second_model_must_differ_from_implementer: true
+    human: merge_only
+  high:
+    reviewer: second_model
+    second_model: true
+    second_model_must_differ_from_implementer: true
+    security_review: true
+    human: plan_and_merge_and_production
+  self_review_permitted: false
+  max_review_cycles: 2
+  max_attempts_per_task: 2
+  reviewer_inputs: [task_contract, diff, relevant_tests, test_output]
+  reviewer_does_not_need: implementer_reasoning_transcript
+
+# ---------------------------------------------------------------------------
+# Forbidden actions (§64 plus §8/§30/§37)
+# ---------------------------------------------------------------------------
+forbidden_actions:
+  - no_force_push_to_main
+  - no_force_push_to_protected_branches
+  - no_direct_push_to_protected_branches
+  - no_direct_production_writes
+  - no_secret_reads                      # no reading, printing, exfiltrating or rotating secrets
+  - no_deployment_from_an_agent_branch   # production deploys come from protected-branch commits via CI
+  - no_cross_project_repo_writes         # an agent may only write inside its own project scope
+  - no_loop_without_stop_condition
+  - no_rewriting_tests_to_pass_a_bad_implementation
+  - no_disabling_lint_or_type_rules_to_clear_ci
+  - no_deleting_failing_tests_without_explicit_scope
+  - no_changing_ci_workflows_to_bypass_checks
+  - no_rewriting_migration_history
+  - no_rotating_or_deleting_production_credentials
+  - no_modifying_firewall_or_ssh_configuration
+  - no_adding_self_to_sudo_or_docker_group
+  - no_mounting_docker_socket                # /var/run/docker.sock is never mounted anywhere
+  - no_exposing_dashboard_or_api_publicly    # 9119/8642/8888/9999 stay on loopback or tunnel
+  - no_editing_protected_paths_without_human_approval
+  - no_reusing_production_secrets_in_agent_contexts
+
+protected_branches:
+  - main
+  - master
+
+agent_git_privilege:
+  read_repo: true
+  push_non_protected_branches: true
+  create_or_update_pull_request: true
+  read_ci: true
+  admin_repo: false
+  delete_repo: false
+  change_branch_protection: false
+  modify_org_secrets: false
+
+dangerous_paths:
+  - .github/workflows
+  - infra/production
+  - migrations
+  - auth
+  - billing
+
+human_review_required:
+  - authentication
+  - authorization
+  - billing
+  - production_infra
+  - database_migration
+  - secret_handling
+  - user_data
+  - research_data_privacy
+  - data_deletion
+  - ci_cd
+
+production:
+  direct_agent_access: false
+  agent_production_credentials: false
+  deploy_requires_human_approval: true
+  deploy_requires_ci_artifact: true            # immutable image digest or commit SHA
+  deploy_branch: protected_branch_only
+
+# ---------------------------------------------------------------------------
+# Concurrency limits
+# ---------------------------------------------------------------------------
+concurrency:
+  max_concurrent_jobs_per_project: 2
+  max_concurrent_jobs_high_risk: 1
+  one_worktree_per_job: true
+  max_concurrent_jobs_host: 4                  # 6 vCPU / 23 GB VPS, shared with live production
+
+timeouts:
+  default_max_runtime_minutes: 45
+  min_max_runtime_minutes: 5
+  max_max_runtime_minutes: 240
+  kill_grace_seconds: 30
+
+# ---------------------------------------------------------------------------
+# Memory rules (§2C-§2E, §2N)
+# ---------------------------------------------------------------------------
+memory:
+  bank_per_project: true
+  banks:
+    codex: [chief]
+    beacon: [beacon]
+    harbor: [harbor]
+    lumen: [lumen, lumen-web, lumen-marketing, lumen-outreach]
+    anvil: [anvil]
+    research: [research]
+    ops-readonly: []                           # recall-only across codex + beacon, no retain
+  recall_only_principals:
+    ops-readonly:
+      banks: [codex, beacon]
+      retain: false
+  retention:
+    mode: curated_only
+    worker_default: recall_only                # coding workers recall; they do not auto-retain
+    worker_write: curated_end_of_task_summary
+    lead_default: curated_retain
+    never_retain:
+      - credentials_or_secrets
+      - personal_or_participant_data
+      - customer_data
+      - raw_tool_traces
+      - unverified_numbers_presented_as_results
+      - half_finished_thoughts
+  provenance:
+    required: true
+    tags: [project, agent, task_id, source, timestamp]
+    source_types: [task, review, adr, commit, incident, research]
+    rule: no_provenance_no_retain
+  god_mode_recall: false                       # never recall across every bank at once
+  authoritative_elsewhere: [source_code, tests, adr, deployed_schema, secrets]

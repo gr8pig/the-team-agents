@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://the-team.local/schemas/review.schema.json",
+  "title": "Second-model review verdict",
+  "description": "Structured review output from a reviewer that must differ from the implementer (plan §23).",
+  "type": "object",
+  "required": [
+    "task_id",
+    "reviewed_commit",
+    "reviewer",
+    "verdict",
+    "findings",
+    "summary",
+    "created_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^t_[0-9]{3,6}$"
+    },
+    "reviewed_commit": {
+      "type": "string",
+      "minLength": 4
+    },
+    "reviewer": {
+      "type": "string",
+      "enum": ["claude", "codex", "hermes", "human"]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["approve", "request_changes", "reject"]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "file", "line", "title", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": ["blocking", "major", "minor", "nit"]
+          },
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": ["integer", "null"], "minimum": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

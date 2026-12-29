@@ -1,0 +1,327 @@
+/* Ideas surface for the conglomerate office.
+   The component renders in two contexts: the dark worker inspector and the
+   light board below the deck. A small set of local custom properties adapts it
+   to whichever surface it sits on; the rest of the office palette is reused. */
+
+.office-ideas {
+  --ideas-panel: var(--surface-2);
+  --ideas-line: var(--line-2);
+  --ideas-text: var(--text);
+  --ideas-muted: var(--text-2);
+  --ideas-subtle: var(--text-3);
+  --ideas-accent: #8a6fc0;
+  --ideas-accent-soft: #8a6fc01a;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.office-inspector .office-ideas {
+  --ideas-panel: #252f44;
+  --ideas-line: #3c475d;
+  --ideas-text: #d7deeb;
+  --ideas-muted: #9aa8bc;
+  --ideas-subtle: #8c9db6;
+  --ideas-accent: #c1a9e6;
+  --ideas-accent-soft: #8c769f1f;
+}
+
+.office-ideas-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.office-ideas-title h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  margin: 3px 0 0;
+  color: var(--ideas-text);
+}
+.office-ideas-title .office-kicker { color: var(--ideas-subtle); }
+.office-ideas-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.office-ideas-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  min-height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--ideas-accent);
+  background: var(--ideas-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.office-ideas-new:hover { opacity: 0.92; }
+.office-ideas-new:disabled { opacity: 0.5; cursor: default; }
+
+.office-ideas-scope { display: flex; gap: 4px; padding: 3px; background: var(--ideas-panel); border: 1px solid var(--ideas-line); border-radius: 7px; }
+.office-ideas-scope-btn {
+  padding: 5px 10px;
+  border-radius: 5px;
+  font-size: 10px;
+  color: var(--ideas-subtle);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.office-ideas-scope-btn[aria-pressed='true'] { background: var(--surface); color: var(--ideas-text); box-shadow: 0 1px 3px #101b3014; }
+
+.office-ideas-filter { display: flex; gap: 4px; margin-bottom: 10px; }
+.office-ideas-filter button {
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 9px;
+  color: var(--ideas-subtle);
+  background: transparent;
+  border: 1px solid var(--ideas-line);
+  cursor: pointer;
+}
+.office-ideas-filter button[aria-pressed='true'] { color: var(--ideas-accent); border-color: var(--ideas-accent); background: var(--ideas-accent-soft); }
+
+.office-ideas-body { display: flex; flex-direction: column; gap: 10px; }
+
+.office-ideas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.office-idea-card {
+  display: block;
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ideas-line);
+  background: var(--ideas-panel);
+  cursor: pointer;
+  color: inherit;
+}
+.office-idea-card:hover { border-color: var(--ideas-accent); }
+.office-idea-card.is-active { border-color: var(--ideas-accent); box-shadow: inset 0 0 0 1px var(--ideas-accent); }
+.office-idea-card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+.office-idea-card-title { display: block; font-size: 11px; font-weight: 600; line-height: 1.4; color: var(--ideas-text); overflow-wrap: anywhere; }
+.office-idea-card-meta { display: block; font-size: 9px; color: var(--ideas-muted); margin-top: 4px; }
+.office-idea-card-time { display: block; font-size: 8px; color: var(--ideas-subtle); margin-top: 4px; }
+.office-idea-review-flag { display: inline-flex; color: var(--ideas-accent); }
+
+.office-ideas-detail {
+  min-width: 0;
+  border: 1px solid var(--ideas-line);
+  border-radius: 8px;
+  background: var(--ideas-panel);
+  padding: 12px;
+}
+.office-ideas-detail:not(.has-selection) { display: none; }
+
+.office-ideas-empty, .office-ideas-demo, .office-ideas-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 16px 10px;
+  color: var(--ideas-muted);
+  font-size: 10px;
+  line-height: 1.7;
+}
+.office-ideas-empty > span, .office-ideas-demo > span { color: var(--ideas-accent); font-size: 22px; }
+.office-ideas-demo p { max-width: 320px; }
+.office-ideas-error { align-items: flex-start; text-align: left; color: #e7b58a; }
+.office-ideas-error button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--ideas-line);
+  background: transparent;
+  color: var(--ideas-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.office-ideas-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--ideas-accent);
+  background: transparent;
+  border: 0;
+  padding: 0 0 8px;
+  cursor: pointer;
+}
+
+.office-idea-state {
+  display: inline-block;
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  color: #64748b;
+}
+.office-idea-state.is-proposed { color: #64748b; }
+.office-idea-state.is-discussing { color: #8b5cf6; }
+.office-idea-state.is-ready { color: #3b82f6; }
+.office-idea-state.is-accepted { color: #059669; }
+.office-idea-state.is-deferred { color: #d97706; }
+.office-idea-state.is-rejected { color: #dc2626; }
+.office-idea-state.is-verified { color: #059669; }
+.office-idea-state.is-inconclusive { color: #d97706; }
+.office-idea-state.is-unsuccessful { color: #dc2626; }
+
+.office-idea-revision { font-size: 9px; color: var(--ideas-subtle); margin-left: 6px; }
+
+.office-idea-detail-head h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 8px 0 6px;
+  color: var(--ideas-text);
+  overflow-wrap: anywhere;
+}
+.office-idea-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  color: var(--ideas-subtle);
+  margin: 0 0 10px;
+}
+.office-idea-detail-meta span { display: inline-flex; align-items: center; gap: 3px; }
+
+.office-idea-review {
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  border: 1px solid var(--ideas-line);
+  color: var(--ideas-muted);
+}
+.office-idea-review span { display: block; font-size: 9px; color: #e7b58a; }
+.office-idea-review.is-running, .office-idea-review.is-queued { border-color: #8b5cf688; color: #b9a5e0; }
+.office-idea-review.is-completed { border-color: #10b98166; }
+.office-idea-review.is-failed { border-color: #dc262666; color: #e7b58a; }
+
+.office-idea-fields { margin: 0 0 10px; display: grid; gap: 7px; }
+.office-idea-field dt { font-size: 8px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--ideas-subtle); margin-bottom: 2px; }
+.office-idea-field dd { margin: 0; font-size: 10px; line-height: 1.7; color: var(--ideas-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.office-idea-evidence h4, .office-idea-events h4 { font-size: 10px; font-weight: 600; color: var(--ideas-muted); margin: 12px 0 6px; }
+.office-idea-evidence ul, .office-idea-event-evidence { margin: 0; padding-left: 16px; display: grid; gap: 3px; }
+.office-idea-evidence li, .office-idea-event-evidence li { font-size: 9px; line-height: 1.6; color: var(--ideas-muted); overflow-wrap: anywhere; }
+
+.office-idea-task-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--ideas-accent);
+  text-decoration: none;
+  padding: 4px 0;
+}
+
+.office-idea-events { border-top: 1px solid var(--ideas-line); margin-top: 10px; padding-top: 4px; }
+.office-idea-event { padding: 8px 0; border-bottom: 1px solid var(--ideas-line); }
+.office-idea-event:last-child { border-bottom: 0; }
+.office-idea-event.is-founder { background: var(--ideas-accent-soft); border-radius: 6px; padding: 8px; margin: 2px -8px; border-bottom: 0; }
+.office-idea-event-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.office-idea-event-head strong { font-size: 10px; color: var(--ideas-text); }
+.office-idea-event.is-founder .office-idea-event-head strong { color: var(--ideas-accent); }
+.office-idea-event-kind { font-size: 8px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--ideas-subtle); background: var(--ideas-panel); border: 1px solid var(--ideas-line); border-radius: 4px; padding: 1px 5px; }
+.office-idea-event-head time { margin-left: auto; font-size: 8px; color: var(--ideas-subtle); }
+.office-idea-event-text { font-size: 10px; line-height: 1.7; color: var(--ideas-text); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.office-idea-stance { font-size: 9px; color: var(--ideas-accent); margin: 4px 0 0; }
+
+.office-idea-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.office-idea-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ideas-line);
+  background: transparent;
+  color: var(--ideas-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.office-idea-controls button:hover:not(:disabled) { border-color: var(--ideas-accent); color: var(--ideas-accent); }
+.office-idea-controls button:disabled { opacity: 0.5; cursor: default; }
+
+.office-idea-form-error { color: #e7b58a; font-size: 10px; line-height: 1.6; margin: 8px 0 0; }
+
+.office-idea-action-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--ideas-line);
+  border-radius: 8px;
+  background: var(--ideas-panel);
+}
+.office-idea-action-form-head strong { font-size: 10px; color: var(--ideas-text); }
+.office-idea-action-form-head span { display: block; font-size: 9px; color: var(--ideas-subtle); margin-top: 2px; }
+
+.office-idea-choice-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.office-idea-choice-row button {
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--ideas-line);
+  background: transparent;
+  color: var(--ideas-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.office-idea-choice-row button.is-selected { color: var(--ideas-accent); border-color: var(--ideas-accent); background: var(--ideas-accent-soft); }
+
+.office-ideas-field { display: grid; gap: 4px; }
+.office-ideas-field > span, .office-ideas-field > label { font-size: 9px; color: var(--ideas-muted); }
+.office-ideas-field input, .office-ideas-field textarea, .office-ideas-field select {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--ideas-line);
+  border-radius: 6px;
+  color: var(--ideas-text);
+  font-size: 11px;
+  padding: 7px 8px;
+  font-family: inherit;
+}
+.office-ideas-field textarea { resize: vertical; line-height: 1.6; }
+.office-ideas-field input:focus-visible, .office-ideas-field textarea:focus-visible, .office-ideas-field select:focus-visible { outline: 2px solid var(--ideas-accent); outline-offset: 1px; }
+.office-inspector .office-ideas-field input, .office-inspector .office-ideas-field textarea, .office-inspector .office-ideas-field select { background: #1a2335; }
+
+.office-ideas-composer { display: grid; gap: 10px; }
+
+/* Two-pane layout only when the container is wide (the board, not the inspector). */
+@container (min-width: 620px) {
+  .office-ideas-body { flex-direction: row; align-items: flex-start; }
+  .office-ideas-list { width: 300px; flex: none; }
+  .office-ideas-detail { flex: 1; }
+  .office-ideas-detail:not(.has-selection) { display: block; }
+  .office-ideas-back { display: none; }
+}
+
+.office-inspector .office-ideas { max-height: min(62vh, 600px); overflow-y: auto; scrollbar-width: thin; padding-right: 3px; }

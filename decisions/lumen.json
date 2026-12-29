@@ -1,0 +1,105 @@
+{
+  "project": "lumen",
+  "as_of": "2026-12-29",
+  "note": "Invented example register. Replace it with your own project's open decisions.",
+  "groups": [
+    {
+      "id": "site",
+      "name": "Website"
+    },
+    {
+      "id": "cms",
+      "name": "CMS"
+    },
+    {
+      "id": "enquiries",
+      "name": "Enquiries"
+    }
+  ],
+  "items": [
+    {
+      "id": "home-headline",
+      "group": "site",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": false,
+      "title": "Home page headline",
+      "question": "Which headline should the home page use?",
+      "options": [
+        "Short: what the product does",
+        "Long: who it is for and what it does"
+      ],
+      "context": "The marketing writer prepared two versions without unverified claims.",
+      "doc_date": "2026-12-22",
+      "recommendation": "The shorter one."
+    },
+    {
+      "id": "cookie-banner",
+      "group": "site",
+      "kind": "decision",
+      "answer_shape": "yes_no",
+      "blocking": true,
+      "title": "Analytics and consent banner",
+      "question": "Should the site load analytics, which requires a consent banner?",
+      "options": [],
+      "context": "Without analytics no banner is needed. The form checklist cannot be finished until this is decided.",
+      "doc_date": "2026-12-22",
+      "recommendation": "No analytics for now."
+    },
+    {
+      "id": "cms-roles",
+      "group": "cms",
+      "kind": "adr",
+      "answer_shape": "choice",
+      "blocking": false,
+      "title": "Editor roles in the CMS",
+      "question": "Which editor roles should the CMS have?",
+      "options": [
+        "One role",
+        "Author and publisher"
+      ],
+      "context": "Today every editor can publish.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Author and publisher."
+    },
+    {
+      "id": "form-spam",
+      "group": "enquiries",
+      "kind": "flag",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "Spam check on the enquiry form",
+      "question": "Should the enquiry form use a honeypot field instead of a puzzle?",
+      "options": [],
+      "context": "A hidden field blocks most automated submissions without bothering visitors.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Yes."
+    },
+    {
+      "id": "reply-sending",
+      "group": "enquiries",
+      "kind": "gate",
+      "answer_shape": "yes_no",
+      "blocking": true,
+      "title": "Sending replies",
+      "question": "May drafted replies be sent without a person reading them first?",
+      "options": [],
+      "context": "Sending messages is a human gate. Drafts are prepared for review.",
+      "doc_date": "2026-12-22",
+      "recommendation": "No. Keep review before sending.",
+      "gate": "G5"
+    },
+    {
+      "id": "response-time",
+      "group": "enquiries",
+      "kind": "decision",
+      "answer_shape": "free_text",
+      "blocking": null,
+      "title": "Response time promise",
+      "question": "What response time should the confirmation page promise?",
+      "options": [],
+      "context": "The follow-up coordinator tracks open enquiries daily.",
+      "doc_date": "2026-12-22"
+    }
+  ]
+}

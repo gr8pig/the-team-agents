@@ -1,0 +1,210 @@
+@import 'tailwindcss';
+
+/* Design tokens: a numbered neutral, primary and secondary scale, then semantic
+   names for light and dark. */
+:root {
+  --n100: #ffffff; --n200: #f7f8fa; --n300: #f0f2f5; --n400: #e3e6ea;
+  --n500: #bac0cc; --n600: #666f8d; --n700: #353e5c; --n800: #19213d;
+  --p100: #2388ff; --p200: #ff2d46; --p300: #ffc700; --p400: #63de77;
+  --s100: #1777e7; --s200: #f6faff; --s300: #6d39e4; --s400: #f2ecff;
+  --s500: #ff649c; --s600: #ffeff5; --s700: #3aacff; --s800: #dbf0ff;
+
+  /* semantic (light = "Chats - Layout V1", light section) */
+  --bg: var(--n200);        /* page */
+  --surface: var(--n100);   /* main body, cards */
+  --surface-2: var(--n200); /* chips, secondary buttons */
+  --line: var(--n300);      /* soft border */
+  --line-2: var(--n400);    /* top bar / card border */
+  --text: var(--n800);
+  --text-2: var(--n600);
+  --text-3: #69758a;
+  --link: #1265c5;
+  --nav-active: var(--n700);
+  --shadow-sm: 0 1px 3px rgba(25, 33, 61, 0.10);   /* Neutral/BS Small */
+  --shadow-md: 0 2px 4px rgba(25, 33, 61, 0.08);   /* Neutral/BS Regular */
+  --shadow-lg: 0 8px 24px rgba(25, 33, 61, 0.12);  /* Neutral/BS Large */
+}
+
+.dark {
+  /* dark = "Chats - Layout V1", dark section */
+  --bg: #23283d;
+  --surface: #141828;
+  --surface-2: #23283d;
+  --line: #23283d;
+  --line-2: #444b5f;
+  --text: #ffffff;
+  --text-2: #bac0cc;
+  --text-3: #a0abc1;
+  --link: #69b1ff;
+  --nav-active: #353e5c;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.30);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.30);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.40);
+}
+
+@theme inline {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-nav-active: var(--nav-active);
+  --color-primary: var(--link);
+  --color-danger: var(--p200);
+  --color-warning: var(--p300);
+  --color-success: var(--p400);
+  --color-violet: var(--s300);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --radius-card: 16px;
+  --radius-control: 8px;
+  --radius-chip: 4px;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 21px; -webkit-font-smoothing: antialiased; }
+
+/* Buttons/Background/Primary Gradient + Button/Primary effect from the kit */
+.btn-primary {
+  background: linear-gradient(180deg, #2b7afb 0%, #2174fd 50%, #213bfd 100%);
+  color: #fff;
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.22), inset 0 -2px 0.3px rgba(14, 56, 125, 0.18), 0 2px 5px rgba(20, 88, 201, 0.17);
+}
+
+/* team surface */
+/* Only the Team surface's own layout lives here. Everything else on these
+   pages is the existing kit (PanelCard, Badge, Meter, btn-primary), so the
+   two surfaces stay visually identical. Phone layout is 390x844 first: the
+   tabs scroll horizontally, the board scrolls horizontally, and every drawer
+   is a full-height sheet rather than a half-modal under a keyboard. */
+
+/* Second-level nav: sticky Team tabs. Rendered on Team routes only (see
+   shell.tsx). */
+.team-subnav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 5px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  scrollbar-width: none;
+}
+
+.team-subnav::-webkit-scrollbar {
+  display: none;
+}
+
+.team-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.team-tab:hover {
+  background: var(--surface-2);
+}
+
+.team-tab[aria-current='page'] {
+  background: var(--nav-active);
+  color: #fff;
+}
+
+/* Pushed to the far end when there is room; scrolls into view on a phone. */
+.team-tab-end {
+  margin-left: auto;
+}
+
+/* Kanban columns: fixed width so three-plus columns scroll sideways at 390px
+   instead of each shrinking into an unreadable strip. */
+.team-board {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.team-board-col {
+  flex: 1 0 240px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.action-button:hover { background: var(--surface-2); border-color: var(--p100); }
+.action-button[aria-pressed='true'] { background: var(--nav-active); border-color: var(--nav-active); color: #fff; }
+button, summary, a, select { touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--p100); outline-offset: 3px; }
+.work-card { border: 1px solid var(--line-2); border-radius: 12px; padding: 16px; background: var(--surface); overflow-wrap: anywhere; }
+.work-source { font-size: 11px; color: var(--text-2); }
+.team-board { scrollbar-width: thin; padding: 0 1px 14px; }
+@media (max-width: 639px) {
+  .team-board-col { flex-basis: 100%; }
+  .team-board-col[data-active='false'] { display: none; }
+  .action-button { min-height: 40px; }
+}
+@media (min-width: 1400px) {
+  .team-board-col { flex: 1 0 0; }
+  .work-card { padding: 14px; }
+}
+
+/* One drawer, two shapes: full-height sheet on a phone, right-hand panel
+   from sm up. Both are full height so a log tail or a form never fights the
+   on-screen keyboard for space. */
+.team-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  background: rgba(21, 28, 51, 0.45);
+}
+
+.team-sheet {
+  display: flex;
+  flex-direction: column;
+  margin-left: auto;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+@media (min-width: 640px) {
+  .team-sheet {
+    width: 480px;
+    border-left: 1px solid var(--line-2);
+  }
+}

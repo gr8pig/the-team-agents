@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "currency": "USD",
+  "timezone": "Europe/Berlin",
+  "reset_hour": 3,
+  "daily_usd": 1,
+  "per_run_usd": 1,
+  "project_daily_usd": 1,
+  "projects": {}
+}

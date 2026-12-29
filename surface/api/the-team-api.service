@@ -1,0 +1,61 @@
+# the-team-api — control plane read model + task creation (systemd, root on the VPS).
+#
+# Install (deploy wave):
+#   sudo install -d -o root -g team-ui -m 0750 /run/team /srv/the-team/state /srv/the-team/logs
+#   sudo install -m 0755 surface/api/team_api.py surface/api/collectors.py /srv/the-team/api/
+#   sudo install -m 0644 surface/api/the-team-api.service /etc/systemd/system/the-team-api.service
+#   sudo install -m 0600 surface/api/team-api.env.example /etc/the-team/team-api.env  # then fill in
+#   sudo groupadd -f team-ui && sudo usermod -aG team-ui <dashboard-container-user>
+#   sudo systemctl daemon-reload && sudo systemctl enable --now the-team-api
+#
+# Verify:
+#   sudo systemctl status the-team-api
+#   curl -s --unix-socket /run/team/team.sock http://localhost/health | jq
+#   curl -s -H "Authorization: Bearer $TEAM_API_TOKEN" http://127.0.0.1:8788/overview | jq
+
+[Unit]
+Description=the-team API (Team surface read model + Hermes task creation)
+Documentation=https://github.com/your-org/the-team
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=root
+# Run with the socket group so systemd's RuntimeDirectory (/run/team) is
+# created root:team-ui and the container's proxy can reach the socket.
+Group=team-ui
+SupplementaryGroups=team-office
+UMask=0002
+# The API needs the docker CLI (container list, hermes kanban create) and read access to
+# /srv. It never mounts the host container-runtime socket and never runs as a runner user.
+EnvironmentFile=-/etc/the-team/team-api.env
+Environment=PYTHONUNBUFFERED=1
+# The socket lives on a stable path (not /run) so a bind mount into the dashboard
+# container survives service restarts and host reboots.
+ExecStartPre=/usr/bin/install -d -o root -g team-ui -m 0750 /srv/the-team/run
+ExecStartPre=/usr/bin/install -d -o root -g root -m 0755 /srv/the-team/state
+ExecStart=/usr/bin/python3 /srv/the-team/api/team_api.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+
+# Hardening: no new privileges, read-only system dirs, no home access, small footprint.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/srv/the-team/run /srv/the-team/state
+MemoryMax=512M
+CPUQuota=50%
+
+# One JSON object per line on stdout.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=the-team-api
+
+[Install]
+WantedBy=multi-user.target

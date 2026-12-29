@@ -1,0 +1,123 @@
+{
+  "project": "beacon",
+  "as_of": "2026-12-29",
+  "note": "Invented example register. Replace it with your own project's open decisions.",
+  "groups": [
+    {
+      "id": "benchmarks",
+      "name": "Benchmarks"
+    },
+    {
+      "id": "labelling",
+      "name": "Labelling"
+    },
+    {
+      "id": "outreach",
+      "name": "Outreach"
+    }
+  ],
+  "items": [
+    {
+      "id": "holdout-refresh",
+      "group": "benchmarks",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": true,
+      "title": "Held-out set refresh",
+      "question": "How often should the held-out evaluation set be replaced?",
+      "options": [
+        "Every round",
+        "Every third round",
+        "Only when a leak is suspected"
+      ],
+      "context": "Round 7 reuses the set from round 5. Reuse makes rounds comparable but risks tuning to the set.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Every third round, with one overlapping round for comparison."
+    },
+    {
+      "id": "blind-review-quorum",
+      "group": "benchmarks",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": false,
+      "title": "Blind review quorum",
+      "question": "How many blind reviewers must agree before a benchmark round is accepted?",
+      "options": [
+        "Two of three",
+        "All three"
+      ],
+      "context": "Two reviewers agreed on round 6; one disagreed on scoring of occluded frames.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Two of three."
+    },
+    {
+      "id": "publish-round-7",
+      "group": "benchmarks",
+      "kind": "gate",
+      "answer_shape": "yes_no",
+      "blocking": true,
+      "title": "Publish round 7 numbers",
+      "question": "May the round 7 numbers be published once the blind review is complete?",
+      "options": [],
+      "context": "Publishing research claims is a human gate.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Wait for the claim check on the comparison table.",
+      "gate": "G7"
+    },
+    {
+      "id": "night-batch-size",
+      "group": "labelling",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": false,
+      "title": "Night-scene batch size",
+      "question": "How many frames should the next night-scene labelling batch contain?",
+      "options": [
+        "250 frames",
+        "500 frames",
+        "1000 frames"
+      ],
+      "context": "The sampler is ready. Larger batches cost more review time.",
+      "doc_date": "2026-12-22",
+      "recommendation": "500 frames."
+    },
+    {
+      "id": "label-guide-freeze",
+      "group": "labelling",
+      "kind": "adr",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "Freeze the labelling guide",
+      "question": "Should the labelling guide be frozen for the rest of the quarter?",
+      "options": [],
+      "context": "Two guide changes this month forced partial relabelling.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Yes, with an exceptions list."
+    },
+    {
+      "id": "first-contact-drafts",
+      "group": "outreach",
+      "kind": "flag",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "First-contact drafts",
+      "question": "Should the outreach pod keep drafting first-contact messages for review?",
+      "options": [],
+      "context": "Every draft is reviewed and sent by a person. Nothing is sent automatically.",
+      "doc_date": "2026-12-22",
+      "recommendation": "Yes."
+    },
+    {
+      "id": "claim-wording",
+      "group": "outreach",
+      "kind": "decision",
+      "answer_shape": "free_text",
+      "blocking": null,
+      "title": "Wording of the accuracy claim",
+      "question": "What wording should replace the unsupported accuracy claim?",
+      "options": [],
+      "context": "The cited benchmark is not public, so the claim checker asked for it to be dropped or sourced.",
+      "doc_date": "2026-12-22"
+    }
+  ]
+}

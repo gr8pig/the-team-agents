@@ -1,0 +1,526 @@
+#!/usr/bin/env bash
+# agent-job — single entrypoint for runner jobs on the execution plane.
+#
+#   agent-job run --engine claude|codex --project <p> --task-file <task.json>
+#                 [--dry-run] [--push] [--pr] [--repo <path>]
+#   agent-job enqueue --project <p> --task-file <task.json>
+#   agent-job status --project <p> --task <t> [--json]
+#   agent-job list   --project <p> [--limit N] [--json]
+#   (preflight: run --dry-run) validates the schema, policy and worktree plan without
+#   creating anything or invoking an engine.
+#
+# Exit codes: 0 ok | 1 engine failure | 2 policy refusal | 3 budget blocked | 4 deferred | 124 timeout.
+# RUNNER_ROOT (default /srv/ai-runners/<project>) holds repo/, worktrees/, runs/ and agent.env.
+set -euo pipefail
+
+AGENT_JOB_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR=""
+if [ -f "$AGENT_JOB_SELF/lib/common.sh" ]; then
+  LIB_DIR="$AGENT_JOB_SELF/lib"
+elif [ -f "$AGENT_JOB_SELF/../lib/common.sh" ]; then
+  LIB_DIR="$(cd "$AGENT_JOB_SELF/.." && pwd)/lib"
+else
+  printf 'agent-job: lib/common.sh not found next to %s\n' "$AGENT_JOB_SELF" >&2
+  exit 2
+fi
+# shellcheck source=lib/common.sh
+. "$LIB_DIR/common.sh"
+# shellcheck source=lib/worktree.sh
+. "$LIB_DIR/worktree.sh"
+
+POLICY_PY="${AGENT_POLICY_PY:-$LIB_DIR/policy.py}"
+THE_TEAM_ROOT="${AGENT_ROOT:-$(cd "$LIB_DIR/.." && pwd)}"
+PROJECT_RE='^[a-z0-9][a-z0-9-]{1,31}$'
+
+usage() {
+  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+}
+
+schema_dir_path() { printf '%s\n' "${AGENT_SCHEMA_DIR:-$THE_TEAM_ROOT/schemas}"; }
+policy_file_path() { printf '%s\n' "${AGENT_POLICY_FILE:-$THE_TEAM_ROOT/policies/policy.yaml}"; }
+runner_root_for() { printf '%s\n' "${AGENT_RUNNER_ROOT:-${RUNNER_ROOT:-/srv/ai-runners/$1}}"; }
+
+require_project() {
+  printf '%s' "$1" | grep -Eq "$PROJECT_RE" ||
+    die "invalid project id '$1' (expected $PROJECT_RE)" 2
+}
+
+# write_state <file> <task_id> <project> <state> <engine> <branch> <worktree> <started> <finished> <exit_code>
+write_state() {
+  local file="$1"
+  shift
+  python3 - "$@" <<'PY' | atomic_write "$file"
+import datetime, json, sys
+keys = ["task_id", "project", "state", "engine", "branch", "worktree",
+        "started_at", "finished_at", "exit_code"]
+state = dict(zip(keys, sys.argv[1:11]))
+try:
+    state["exit_code"] = int(state["exit_code"] or 0)
+except ValueError:
+    state["exit_code"] = -1
+state["updated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+print(json.dumps(state, sort_keys=True))
+PY
+}
+
+# append_index <index.jsonl> <task_id> <project> <engine> <state> <branch> <worktree> <exit_code> <started> <finished> <duration_s>
+append_index() {
+  local index="$1"
+  shift
+  python3 - "$index" "$@" <<'PY' >>"$index"
+import json, sys
+from pathlib import Path
+keys = ["task_id", "project", "engine", "state", "branch", "worktree",
+        "exit_code", "started_at", "finished_at", "duration_s"]
+line = dict(zip(keys, sys.argv[2:12]))
+line["duration_s"] = float(line["duration_s"] or 0)
+line["exit_code"] = int(line["exit_code"] or 0)
+try:
+    result = json.loads((Path(sys.argv[1]).parent / line['task_id'] / 'result.json').read_text())
+    line.update({key: result.get(key) for key in ('usage', 'cost', 'budget')})
+except (OSError, ValueError):
+    pass
+print(json.dumps(line, sort_keys=True))
+PY
+}
+
+cmd_run() {
+  local engine="" project="" task_file="" repo_override="" dry_run=0 push=0 pr=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --engine) engine="${2:-}"; shift 2 ;;
+      --project) project="${2:-}"; shift 2 ;;
+      --task-file) task_file="${2:-}"; shift 2 ;;
+      --repo) repo_override="${2:-}"; shift 2 ;;
+      --dry-run) dry_run=1; shift ;;
+      --push) push=1; shift ;;
+      --pr) pr=1; shift ;;
+      -h | --help) usage; return 0 ;;
+      *) die "run: unknown argument: $1" 2 ;;
+    esac
+  done
+  case "$engine" in
+    claude | codex) ;;
+    *) die "run: --engine must be claude or codex" 2 ;;
+  esac
+  [ -n "$project" ] || die "run: --project is required" 2
+  require_project "$project"
+  [ -n "$task_file" ] || die "run: --task-file is required" 2
+  [ -f "$task_file" ] || die "run: task file not found: $task_file" 2
+  [ -f "$AGENT_JOB_SELF/agent-$engine" ] || die "run: missing engine wrapper agent-$engine" 2
+  need_cmd python3 2
+  need_cmd git 2
+
+  local root
+  root="$(runner_root_for "$project")"
+  if [ -z "${AGENT_PRICING_FILE:-}" ] && [ -f "$root/policies/pricing.json" ]; then
+    export AGENT_PRICING_FILE="$root/policies/pricing.json"
+  fi
+  load_env_file "${AGENT_ENV_FILE:-$root/agent.env}"
+  root="$(runner_root_for "$project")"
+  local sd pf out
+  sd="$(schema_dir_path)"
+  pf="$(policy_file_path)"
+
+  if ! out="$(python3 "$POLICY_PY" validate-task "$task_file" --project "$project" --schema-dir "$sd" 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    die "task file failed schema validation (exit 2): $task_file" 2
+  fi
+  if ! out="$(python3 "$POLICY_PY" policy-check "$task_file" --policy "$pf" \
+    --runner-root "$root" --task "$(json_get "$task_file" task_id)" 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    die "task refused by policy (exit 2): $task_file" 2
+  fi
+
+  local task_id title risk max_runtime task_worker
+  task_id="$(json_get "$task_file" task_id)"
+  title="$(json_get "$task_file" title)"
+  risk="$(json_get "$task_file" risk low)"
+  task_worker="$(json_get "$task_file" worker "")"
+  max_runtime="$(json_get "$task_file" max_runtime_minutes 45)"
+  case "$max_runtime" in '' | *[!0-9]*) max_runtime=45 ;; esac
+  if [ -n "$task_worker" ] && [ "$task_worker" != "hermes" ] && [ "$task_worker" != "$engine" ]; then
+    die "run: task.worker=$task_worker does not match --engine=$engine" 2
+  fi
+
+  # Direct CLI calls obey the same timing rules as queue calls, before budget
+  # reservation or worktree creation. Legacy contracts remain anytime.
+  local schedule_receipt schedule_rc=0
+  schedule_receipt="$(python3 "$LIB_DIR/scheduling.py" check --task-file "$task_file" \
+    --runner-root "$root" --project "$project" --engine "$engine")" || schedule_rc=$?
+  if [ "$schedule_rc" -ne 0 ]; then printf '%s\n' "$schedule_receipt"; return "$schedule_rc"; fi
+
+  local repo_dir wt branch run_dir result_file base_ref
+  repo_dir="${repo_override:-${AGENT_REPO_DIR:-$root/repo}}"
+  [ -d "$repo_dir/.git" ] || [ -f "$repo_dir/.git" ] ||
+    die "run: no git checkout at $repo_dir (set --repo or create it with scripts/create-runner.sh)" 2
+  wt="$root/worktrees/$task_id"
+  branch="agent/$project/$task_id-$(slugify "$title")"
+  run_dir="$root/runs/$task_id"
+  result_file="$run_dir/result.json"
+  base_ref="$(repo_default_branch "$repo_dir")"
+
+  local budget_config="${AGENT_BUDGET_CONFIG:-}" budget_ledger budget_receipt budget_rc=0
+  if [ -z "$budget_config" ] && [ -f "$root/policies/budgets.json" ]; then
+    budget_config="$root/policies/budgets.json"
+  fi
+  budget_ledger="${AGENT_BUDGET_LEDGER:-$root/state/budget-ledger.json}"
+
+  if [ "$dry_run" -eq 1 ]; then
+    budget_receipt="$(python3 "$LIB_DIR/budget.py" reserve --config "$budget_config" --ledger "$budget_ledger" \
+      --project "$project" --task "$task_id" --engine "$engine" --task-file "$task_file" --dry-run)" || budget_rc=$?
+    if [ "$budget_rc" -ne 0 ]; then printf '%s\n' "$budget_receipt"; return 3; fi
+    log "dry-run: schema+policy ok; no worktree created, no engine invoked"
+    python3 - "$task_id" "$project" "$engine" "$repo_dir" "$wt" "$branch" "$base_ref" \
+      "$max_runtime" "$risk" "$budget_receipt" <<'PY'
+import json, sys
+task_id, project, engine, repo, wt, branch, base, minutes, risk = sys.argv[1:10]
+print(json.dumps({
+    "dry_run": True, "task_id": task_id, "project": project, "engine": engine,
+    "risk": risk, "repo": repo, "worktree": wt, "branch": branch,
+    "base_ref": base, "max_runtime_minutes": int(minutes), "action": "would create worktree",
+    "budget": json.loads(sys.argv[10]),
+}, sort_keys=True))
+PY
+    return 0
+  fi
+
+  if [ -e "$wt" ]; then die "worktree already exists: $wt" 2; fi
+  if local_branch_exists "$repo_dir" "$branch"; then die "branch already exists: $branch" 2; fi
+
+  # Fetch can take time: check the window again before spending/reserving.
+  repo_fetch "$repo_dir"
+  schedule_rc=0
+  schedule_receipt="$(python3 "$LIB_DIR/scheduling.py" check --task-file "$task_file" \
+    --runner-root "$root" --project "$project" --engine "$engine")" || schedule_rc=$?
+  if [ "$schedule_rc" -ne 0 ]; then printf '%s\n' "$schedule_receipt"; return "$schedule_rc"; fi
+
+  mkdir -p "$root/worktrees" "$run_dir"
+  cp "$task_file" "$run_dir/task.json"
+  budget_receipt="$(python3 "$LIB_DIR/budget.py" reserve --config "$budget_config" --ledger "$budget_ledger" \
+    --project "$project" --task "$task_id" --engine "$engine" --task-file "$task_file")" || budget_rc=$?
+  printf '%s\n' "$budget_receipt" | atomic_write "$run_dir/budget.json"
+  if [ "$budget_rc" -ne 0 ]; then
+    write_state "$run_dir/state.json" "$task_id" "$project" "budget_blocked" "$engine" "$branch" "$wt" "" "" 3
+    printf '%s\n' "$budget_receipt"
+    return 3
+  fi
+  # Release failures before launch; retain the reservation after an interrupted engine.
+  budget_cleanup() {
+    if [ "$(json_get "$run_dir/budget.json" status)" != "disabled" ]; then
+      python3 "$LIB_DIR/budget.py" cleanup --ledger "$budget_ledger" --project "$project" --task "$task_id" \
+        >"$run_dir/.budget-cleanup.json" || true
+    fi
+    redact_file "$run_dir/stdout.log"; redact_file "$run_dir/stderr.log"
+  }
+  trap budget_cleanup EXIT
+  write_state "$run_dir/state.json" "$task_id" "$project" "queued" "$engine" "$branch" "$wt" "" "" 0
+  base_ref="$(repo_default_branch "$repo_dir")"
+  log "creating worktree $wt (branch $branch from $base_ref)"
+  if ! worktree_add "$repo_dir" "$wt" "$branch" "$base_ref" >>"$run_dir/stdout.log" 2>>"$run_dir/stderr.log"; then
+    write_state "$run_dir/state.json" "$task_id" "$project" "failed" "$engine" "$branch" "$wt" "" "$(iso_now)" 2
+    die "git worktree add failed for $branch (see $run_dir/stderr.log)" 2
+  fi
+
+  local base_sha started started_epoch finished finished_epoch duration timeout_secs rc status
+  base_sha="$(worktree_head "$wt")"
+  started="$(iso_now)"
+  started_epoch="$(date +%s)"
+  timeout_secs="${AGENT_TIMEOUT_SECONDS:-$((max_runtime * 60))}"
+  write_state "$run_dir/state.json" "$task_id" "$project" "running" "$engine" "$branch" "$wt" "$started" "" 0
+  : >"$run_dir/stdout.log"
+  : >"$run_dir/stderr.log"
+  local run_cap=""
+  if [ "$(json_get "$run_dir/budget.json" status)" = "admitted" ]; then
+    python3 "$LIB_DIR/budget.py" start --ledger "$budget_ledger" --project "$project" --task "$task_id" \
+      >"$run_dir/.budget-start.json" || die "could not start budget reservation" 3
+    run_cap="$(json_get "$run_dir/budget.json" max_cost_usd)"
+  fi
+  log "engine=$engine timeout=${timeout_secs}s task=$task_id"
+  set +e
+  run_with_timeout "$timeout_secs" env \
+    AGENT_ENGINE="$engine" AGENT_TASK_ID="$task_id" AGENT_PROJECT="$project" \
+    AGENT_TASK_FILE="$run_dir/task.json" AGENT_WORKTREE="$wt" AGENT_RUN_DIR="$run_dir" AGENT_RUN_MAX_COST_USD="$run_cap" \
+    bash "$AGENT_JOB_SELF/agent-$engine" --task-file "$run_dir/task.json" --worktree "$wt" \
+    --result-file "$result_file" >>"$run_dir/stdout.log" 2>>"$run_dir/stderr.log"
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ] && [ "$(json_get "$result_file" status)" = "failed" ]; then rc=1; fi
+  redact_file "$run_dir/stdout.log"
+  redact_file "$run_dir/stderr.log"
+  # The engine's own summary and any file it wrote can carry secrets too.
+  redact_file "$run_dir/result.json"
+  redact_file "$run_dir/.finalize.json"
+
+  case "$rc" in
+    0) status="success" ;;
+    124) status="timeout" ;;
+    *) status="failed" ;;
+  esac
+  log "engine finished rc=$rc status=$status"
+
+  # ---- post-checks: porcelain, commit if needed, HEAD, diffstat
+  local porcelain committed=0 head_sha diff_stat files_txt
+  porcelain="$(worktree_porcelain "$wt")"
+  if [ -n "$porcelain" ]; then
+    log "committing engine changes on $branch"
+    if worktree_commit_all "$wt" "agent($project): $task_id $title"; then
+      committed=1
+    else
+      warn "could not commit engine changes in $wt"
+      status="failed"
+    fi
+  fi
+  head_sha="$(worktree_head "$wt")"
+  diff_stat="$(worktree_diffstat "$wt" "$base_sha" "$head_sha")"
+  files_txt="$(worktree_changed_files "$wt" "$base_sha" "$head_sha")"
+  finished="$(iso_now)"
+  finished_epoch="$(date +%s)"
+  duration=$((finished_epoch - started_epoch))
+  python3 - "$run_dir/postcheck.json" "$porcelain" "$head_sha" "$diff_stat" "$base_sha" "$committed" "$wt" <<'PY'
+import json, sys
+out, porcelain, head_sha, diffstat, base_sha, committed, wt = sys.argv[1:8]
+json.dump({
+    "worktree": wt, "base_sha": base_sha, "head_sha": head_sha,
+    "git_status_porcelain": [l for l in porcelain.splitlines() if l.strip()],
+    "diffstat": diffstat.strip(), "committed_by_agent_job": committed == "1",
+}, open(out, "w"), indent=2, sort_keys=True)
+PY
+
+  # ---- optional push / PR (never by default, never to main)
+  local pr_url="" pushed=0
+  if [ "$push" -eq 1 ]; then
+    if git -C "$wt" push -u origin "$branch" >>"$run_dir/stdout.log" 2>>"$run_dir/stderr.log"; then
+      pushed=1
+      log "pushed $branch to origin"
+    else
+      warn "push of $branch failed"
+      status="failed"
+    fi
+  fi
+  if [ "$pr" -eq 1 ] && [ "$pushed" -eq 1 ] && have_cmd gh; then
+    pr_url="$(gh pr create --head "$branch" --title "agent($project): $task_id $title" \
+      --body "Automated runner change for $task_id. See runs/$task_id/result.json." 2>>"$run_dir/stderr.log" | tail -n 1)" || pr_url=""
+  fi
+  redact_file "$run_dir/stdout.log"
+  redact_file "$run_dir/stderr.log"
+
+  # ---- result.json (engine output + runner post-checks)
+  local patch="$run_dir/.patch.json" summary_fallback
+  summary_fallback="engine=$engine exited rc=$rc; see $run_dir/stdout.log and $run_dir/stderr.log"
+  python3 - "$patch" "$task_id" "$project" "$engine" "$status" "$branch" "$head_sha" \
+    "$files_txt" "$porcelain" "$started" "$finished" "$duration" "$run_dir/stdout.log" "$wt" \
+    "$pr_url" "$committed" <<'PY'
+import json, sys
+(patch, task_id, project, engine, status, branch, commit, files_txt, porcelain, started,
+ finished, duration, log_path, worktree, pr_url, committed) = sys.argv[1:17]
+
+
+def paths(chunk):
+    out = []
+    for line in chunk.splitlines():
+        if not line.strip():
+            continue
+        name = line[3:] if len(line) > 3 and line[2] == " " else line.strip()
+        if " -> " in name:
+            name = name.split(" -> ")[-1]
+        name = name.strip().strip('"')
+        if name:
+            out.append(name)
+    return out
+
+
+files = []
+for name in paths(files_txt) + paths(porcelain):
+    if name not in files:
+        files.append(name)
+warnings = []
+if committed == "1":
+    warnings.append("engine left uncommitted changes; agent-job committed them on %s" % branch)
+if status == "timeout":
+    warnings.append("engine exceeded its runtime budget and was killed")
+if status == "failed":
+    warnings.append("engine reported failure (see log_path)")
+json.dump({
+    "task_id": task_id, "project": project, "engine": engine, "status": status,
+    "branch": branch, "commit": commit, "files_changed": files, "warnings": warnings,
+    "needs_human": status != "success", "started_at": started, "finished_at": finished,
+    "duration_s": float(duration), "log_path": log_path, "worktree": worktree,
+    "pr_url": pr_url or None, "memory_retained": False,
+}, open(patch, "w"), indent=2, sort_keys=True)
+PY
+  python3 "$POLICY_PY" finalize-result --result "$result_file" --patch "$patch" \
+    --schema-dir "$sd" --summary-fallback "$summary_fallback" >"$run_dir/.finalize.json" 2>>"$run_dir/stderr.log" || true
+  if ! grep -q '"ok": true' "$run_dir/.finalize.json" 2>/dev/null; then
+    warn "result.json did not validate against the result schema; see $run_dir/.finalize.json"
+  fi
+  rm -f "$patch"
+
+  # Re-read the streamed evidence so timeouts still retain completed-turn usage.
+  python3 - "$LIB_DIR" "$engine" "$run_dir/stdout.log" "$result_file" "$rc" "$run_dir/budget.json" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from usage import from_file
+from budget import write
+result = json.load(open(sys.argv[4]))
+result['usage'], result['cost'] = from_file(sys.argv[2], sys.argv[3], complete=sys.argv[5] == '0')
+result['budget'] = json.load(open(sys.argv[6]))
+write(sys.argv[4], result)
+PY
+  if [ "$(json_get "$run_dir/budget.json" status)" = "admitted" ]; then
+    python3 "$LIB_DIR/budget.py" settle --ledger "$budget_ledger" --project "$project" --task "$task_id" \
+      --result "$result_file" | atomic_write "$run_dir/budget.json"
+    python3 - "$result_file" "$run_dir/budget.json" "$LIB_DIR" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[3])
+from budget import write
+result = json.load(open(sys.argv[1]))
+result['budget'] = json.load(open(sys.argv[2]))
+if result['budget'].get('exceeded') or result['budget'].get('status') == 'unknown':
+    result['needs_human'] = True
+    result['warnings'].append('run exceeded its USD cap' if result['budget'].get('exceeded') else 'cost unavailable; full budget reservation retained')
+write(sys.argv[1], result)
+PY
+  fi
+
+  local state="$status"
+  if [ "$status" = "success" ]; then state="done"; fi
+  write_state "$run_dir/state.json" "$task_id" "$project" "$state" "$engine" "$branch" "$wt" \
+    "$started" "$finished" "$rc"
+  append_index "$root/runs/index.jsonl" "$task_id" "$project" "$engine" "$state" "$branch" \
+    "$wt" "$rc" "$started" "$finished" "$duration"
+  redact_file "$run_dir/stdout.log"
+  redact_file "$run_dir/stderr.log"
+  # result.json exists now that finalize has run; scrub it before anything reads it.
+  redact_file "$run_dir/result.json"
+  redact_file "$run_dir/.finalize.json"
+  budget_cleanup
+  trap - EXIT
+
+  python3 - "$result_file" "$state" "$rc" "$run_dir" "$branch" <<'PY'
+import json, sys
+result_file, state, rc, run_dir, branch = sys.argv[1:6]
+try:
+    with open(result_file) as fh:
+        result = json.load(fh)
+except Exception:
+    result = {}
+print(json.dumps({
+    "task_id": result.get("task_id"), "project": result.get("project"),
+    "engine": result.get("engine"), "state": state, "status": result.get("status"),
+    "exit_code": int(rc), "branch": branch, "commit": result.get("commit"),
+    "files_changed": len(result.get("files_changed") or []),
+    "needs_human": result.get("needs_human"),
+    "usage": result.get("usage"), "cost": result.get("cost"), "budget": result.get("budget"),
+    "worktree": result.get("worktree"), "result": result_file,
+    "summary": (result.get("summary") or "")[:400],
+}, sort_keys=True))
+PY
+  local final=0
+  case "$state" in
+    done) final=0 ;;
+    timeout) final=124 ;;
+    *) final=1 ;;
+  esac
+  log "run $task_id finished state=$state exit=$final"
+  return "$final"
+}
+
+cmd_status() {
+  local project="" task="" want_json=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project) project="${2:-}"; shift 2 ;;
+      --task) task="${2:-}"; shift 2 ;;
+      --json) want_json=1; shift ;;
+      -h | --help) usage; return 0 ;;
+      *) die "status: unknown argument: $1" 2 ;;
+    esac
+  done
+  [ -n "$project" ] || die "status: --project is required" 2
+  [ -n "$task" ] || die "status: --task is required" 2
+  require_project "$project"
+  local root
+  root="$(runner_root_for "$project")"
+  python3 "$LIB_DIR/scheduling.py" status --runner-root "$root" --project "$project" --task "$task"
+}
+
+cmd_enqueue() {
+  local project="" task_file="" root
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project) project="${2:-}"; shift 2 ;;
+      --task-file) task_file="${2:-}"; shift 2 ;;
+      -h | --help) usage; return 0 ;;
+      *) die "enqueue: unknown argument: $1" 2 ;;
+    esac
+  done
+  [ -n "$project" ] || die "enqueue: --project is required" 2
+  [ -n "$task_file" ] || die "enqueue: --task-file is required" 2
+  require_project "$project"
+  root="$(runner_root_for "$project")"
+  load_env_file "${AGENT_ENV_FILE:-$root/agent.env}"
+  root="$(runner_root_for "$project")"
+  python3 "$LIB_DIR/scheduling.py" enqueue --runner-root "$root" --project "$project" --task-file "$task_file"
+}
+
+cmd_list() {
+  local project="" limit=0 want_json=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project) project="${2:-}"; shift 2 ;;
+      --limit) limit="${2:-0}"; shift 2 ;;
+      --json) want_json=1; shift ;;
+      -h | --help) usage; return 0 ;;
+      *) die "list: unknown argument: $1" 2 ;;
+    esac
+  done
+  [ -n "$project" ] || die "list: --project is required" 2
+  require_project "$project"
+  case "$limit" in '' | *[!0-9]*) limit=0 ;; esac
+  local root index
+  root="$(runner_root_for "$project")"
+  index="$root/runs/index.jsonl"
+  python3 - "$index" "$project" "$limit" "$want_json" <<'PY'
+import json, os, sys
+index, project, limit, want_json = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "1"
+rows = []
+if os.path.isfile(index):
+    with open(index) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+            if entry.get("project") != project:
+                continue
+            rows.append(entry)
+if limit > 0:
+    rows = rows[-limit:]
+if want_json:
+    print(json.dumps(rows, indent=2, sort_keys=True))
+else:
+    for entry in rows:
+        print("%s  %-7s %-6s %s" % (entry.get("task_id"), entry.get("state"),
+                                    entry.get("engine"), entry.get("branch")))
+PY
+  return 0
+}
+
+main() {
+  local cmd="${1:-}"
+  if [ "$#" -gt 0 ]; then shift; fi
+  case "$cmd" in
+    run) cmd_run "$@" ;;
+    enqueue) cmd_enqueue "$@" ;;
+    status) cmd_status "$@" ;;
+    list) cmd_list "$@" ;;
+    "" | help | --help | -h) usage; return 0 ;;
+    *) die "unknown subcommand: $cmd" 2 ;;
+  esac
+}
+
+main "$@"

@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""agent-review — the second-model review leg of the two-model pattern (plan §23).
+
+    agent-review --project beacon --task t_002 [--engine codex|claude] [--json] [--dry-run]
+
+Reads the run's task + result, builds the diff for the agent branch, asks the *other*
+engine for a structured verdict, validates it against schemas/review.schema.json and
+writes runs/<task>/review.json. Exit 0 = approve, 1 = request_changes/reject,
+2 = could not produce a valid review.
+
+The reviewer is chosen as the opposite engine unless --engine is given, which is the
+whole point: the implementer never reviews itself.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _cand in (os.path.join(_HERE, "lib"), os.path.join(_HERE, "..", "lib")):
+    if os.path.isdir(_cand):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+import policy as P  # noqa: E402
+
+MAX_DIFF_BYTES = 120_000
+PROMPT = """You are the independent reviewer for one engineering task. Judge only what the
+diff and the task contract support; do not invent requirements.
+
+Return ONE JSON object and nothing else, matching exactly:
+{{"task_id": "...", "reviewed_commit": "<sha from the diff header>", "reviewer": "{engine}",
+ "verdict": "approve|request_changes|reject",
+ "findings": [{{"severity": "blocking|major|minor|nit", "file": "...", "line": 1,
+               "title": "...", "detail": "..."}}],
+ "summary": "one paragraph", "created_at": "{now}"}}
+
+TASK CONTRACT
+{task}
+
+RESULT AS REPORTED BY THE IMPLEMENTER
+{result}
+
+DIFF (may be truncated)
+{diff}
+
+Rules: blocking only for correctness, security or contract violations. Cite file and line
+for every finding. If the diff is empty, request_changes with a blocking finding.
+"""
+
+
+def sh(cmd, cwd=None, timeout=120):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+def main(argv):
+    _pos, opts = P.parse_args(argv)
+    project = opts.get("project")
+    task_id = opts.get("task")
+    if not project or not task_id:
+        P.emit({"ok": False, "error": "usage: agent-review --project <p> --task <id> [--engine codex|claude]"}, 2)
+    root = os.environ.get("RUNNER_ROOT") or f"/srv/ai-runners/{project}"
+    run_dir = os.path.join(root, "runs", task_id)
+    task_path = os.path.join(run_dir, "task.json")
+    result_path = os.path.join(run_dir, "result.json")
+    if not os.path.exists(task_path) or not os.path.exists(result_path):
+        P.emit({"ok": False, "error": f"missing {task_path} or {result_path}"}, 2)
+    task = P.load_json(task_path)
+    result = P.load_json(result_path)
+    if result.get("status") != "success":
+        P.emit({"ok": False, "error": f"run status is {result.get('status')!r}; nothing to review"}, 2)
+
+    engine = opts.get("engine") or ("codex" if result.get("engine") == "claude" else "claude")
+    if engine == result.get("engine"):
+        P.note(f"WARNING: reviewer engine {engine} equals the implementer engine")
+
+    worktree = result.get("worktree") or os.path.join(root, "worktrees", task_id)
+    base = os.environ.get("REVIEW_BASE", "origin/HEAD")
+    diff = sh(["git", "-C", worktree, "diff", f"{base}...HEAD"], timeout=60)
+    if diff.returncode != 0:
+        diff = sh(["git", "-C", worktree, "diff", "HEAD~1...HEAD"], timeout=60)
+    diff_text = diff.stdout[:MAX_DIFF_BYTES]
+    commit = sh(["git", "-C", worktree, "rev-parse", "HEAD"], timeout=30).stdout.strip()
+
+    prompt = PROMPT.format(
+        engine=engine,
+        now=P.now_iso(),
+        task=json.dumps(task, indent=1)[:8000],
+        result=json.dumps({k: v for k, v in result.items() if k != "summary"}, indent=1)[:4000]
+              + "\n\nSUMMARY: " + str(result.get("summary", ""))[:3000],
+        diff=diff_text or "(empty diff)",
+    )
+    if opts.get("dry-run"):
+        P.emit({"ok": True, "dry_run": True, "engine": engine, "commit": commit,
+                "diff_bytes": len(diff_text), "task_id": task_id})
+
+    started = time.time()
+    if engine == "codex":
+        proc = sh(["codex", "exec", "--json", "--sandbox", "read-only", prompt],
+                  cwd=worktree, timeout=int(os.environ.get("REVIEW_TIMEOUT", "900")))
+        # The event stream wraps the model's answer as escaped text inside
+        # item/agent_message events: unescape, concatenate, then scrape.
+        chunks = [_collect_text(event) for event in _iter_events(proc.stdout)]
+        payload = _scrape_json("\n".join(chunks)) or _scrape_json(proc.stdout)
+    else:
+        proc = sh(["claude", "-p", "--output-format", "json", "--max-turns", "6", prompt],
+                  cwd=worktree, timeout=int(os.environ.get("REVIEW_TIMEOUT", "900")))
+        outer = _scrape_json(proc.stdout) or {}
+        payload = _scrape_json(str(outer.get("result", ""))) or outer
+
+    if not isinstance(payload, dict) or "verdict" not in payload:
+        P.emit({"ok": False, "error": f"{engine} produced no parsable review",
+                "stdout_tail": (proc.stdout or "")[-600:]}, 2)
+
+    schema, _schema_src = P.load_schema("review", P.schema_dir(opts) or os.path.join(root, "schemas"))
+    errors = P.validate(payload, schema)
+    if errors:
+        P.emit({"ok": False, "error": "review failed schema validation", "details": errors[:6],
+                "review": payload}, 2)
+    payload.setdefault("task_id", task_id)
+    payload.setdefault("reviewed_commit", commit)
+    payload["reviewer"] = engine
+    payload.setdefault("created_at", P.now_iso())
+    payload["duration_s"] = round(time.time() - started, 1)
+    P.write_json(os.path.join(run_dir, "review.json"), payload)
+    with open(os.path.join(root, "runs", "reviews.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"task_id": task_id, "project": project, "engine": engine,
+                             "verdict": payload.get("verdict"),
+                             "findings": len(payload.get("findings") or []),
+                             "ts": payload.get("created_at")}) + "\n")
+    P.emit({"ok": True, "task_id": task_id, "engine": engine, "verdict": payload.get("verdict"),
+            "findings": len(payload.get("findings") or []),
+            "review": os.path.join(run_dir, "review.json")},
+           0 if payload.get("verdict") == "approve" else 1)
+
+
+def _scrape_json(text):
+    """Return the first JSON object in *text* that carries a review verdict."""
+    decoder = json.JSONDecoder()
+    idx = 0
+    while True:
+        idx = text.find("{", idx)
+        if idx == -1:
+            return None
+        try:
+            obj, _ = decoder.raw_decode(text, idx)
+        except json.JSONDecodeError:
+            idx += 1
+            continue
+        if isinstance(obj, dict) and "verdict" in obj:
+            return obj
+        idx += 1
+
+
+def _iter_events(stdout):
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+
+def _collect_text(value, out=None):
+    """Recursively join every string in a codex event (the review text lives in one)."""
+    if out is None:
+        out = []
+    if isinstance(value, str):
+        out.append(value)
+    elif isinstance(value, dict):
+        for v in value.values():
+            _collect_text(v, out)
+    elif isinstance(value, list):
+        for v in value:
+            _collect_text(v, out)
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except subprocess.TimeoutExpired:
+        P.emit({"ok": False, "error": "reviewer timed out"}, 2)
+    except Exception as exc:  # noqa: BLE001
+        P.emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 2)

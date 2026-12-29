@@ -1,0 +1,17 @@
+[Unit]
+Description=the-team healthcheck (one-shot)
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/the-team/team-api.env
+ExecStart=/usr/local/bin/the-team-healthcheck
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+TimeoutStartSec=300
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=the-team-healthcheck

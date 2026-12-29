@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic proactive outreach & marketing check-ins for the isometric office
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=45min
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

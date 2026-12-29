@@ -1,0 +1,18 @@
+[Unit]
+Description=Enqueue one outreach-weighted proactive office check-in
+After=the-team-api.service the-team-office-worker.service
+
+[Service]
+Type=oneshot
+User=run-office
+Group=team-office
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TEAM_OFFICE_CHAT_DB=/srv/the-team/state/office/office_chat.sqlite3
+Environment=TEAM_PROFILES_SOURCE_DIR=/srv/the-team/profiles
+Environment=TEAM_HERMES_PROFILES_DIR=/srv/the-team/profiles
+Environment=TEAM_CLAUDE_STATE_DIR=/srv/ai-runners/shared/claude-pro
+Environment=TEAM_OFFICE_DAILY_TURNS=40
+ExecStart=/usr/bin/python3 /srv/the-team/scripts/office-claude-worker.py --proactive-tick --env-file /dev/null --claude-env-file /dev/null
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0002

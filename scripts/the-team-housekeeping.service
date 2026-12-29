@@ -1,0 +1,14 @@
+[Unit]
+Description=the-team runner housekeeping (one-shot)
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/the-team/team-api.env
+ExecStart=/usr/local/bin/the-team-housekeeping
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=true
+TimeoutStartSec=600
+SyslogIdentifier=the-team-housekeeping

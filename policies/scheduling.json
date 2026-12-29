@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+  "verified_at": "2026-10-15",
+  "valid_until": "2026-11-14",
+  "models": ["deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"],
+  "peak_weekdays_utc": [0, 1, 2, 3, 4],
+  "peak_hours_utc": [[1, 4], [6, 10]],
+  "admission_buffer_seconds": 60,
+  "note": "Off-peak is half price. Chinese public holidays are deliberately treated as ordinary weekdays until an authoritative holiday calendar is configured. This may delay work but never assumes an unverified discount. Refresh this policy before expiry."
+}

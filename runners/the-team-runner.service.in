@@ -1,0 +1,29 @@
+# systemd unit for a per-project runner queue worker.
+# scripts/deploy-runners.sh substitutes @USER@ / @PROJECT@ and installs it as
+# /etc/systemd/system/the-team-runner-<project>.service (@USER@ is the runner
+# account named in projects.yaml).
+[Unit]
+Description=the-team runner queue worker (@PROJECT@)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+EnvironmentFile=/srv/ai-runners/@PROJECT@/agent.env
+Environment=RUNNER_ROOT=/srv/ai-runners/@PROJECT@
+Environment=HOME=@HOME@
+ExecStart=/srv/ai-runners/@PROJECT@/bin/queue-worker.sh @PROJECT@
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+# Never touch production stacks: the runner user has no docker group and no sudo.
+ProtectSystem=full
+ReadWritePaths=/srv/ai-runners/@PROJECT@ /tmp
+ReadOnlyPaths=/srv/ai-runners/@PROJECT@/bin /srv/ai-runners/@PROJECT@/lib
+ReadOnlyPaths=/srv/ai-runners/@PROJECT@/schemas /srv/ai-runners/@PROJECT@/policies
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# agent-claude — run one task through the official Claude Code CLI and emit result.json.
+#
+#   agent-claude --task-file <task.json> --worktree <dir> --result-file <result.json>
+#
+# The prompt is built from the task contract; Claude runs non-interactively in the
+# job's worktree. AGENT_ENGINE_FAKE=1 uses the `claude` on PATH as a test double
+# (the harness puts a fake first on PATH); AGENT_FAKE_ENGINE_BIN overrides it.
+# --dangerously-skip-permissions is never used; --permission-mode is only added when
+# AGENT_CLAUDE_PERMISSION_MODE is explicitly set on the host. The caller enforces
+# the timeout.
+set -euo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR=""
+if [ -f "$SELF_DIR/lib/common.sh" ]; then
+  LIB_DIR="$SELF_DIR/lib"
+elif [ -f "$SELF_DIR/../lib/common.sh" ]; then
+  LIB_DIR="$(cd "$SELF_DIR/.." && pwd)/lib"
+else
+  printf 'agent-claude: lib/common.sh not found next to %s\n' "$SELF_DIR" >&2
+  exit 2
+fi
+. "$LIB_DIR/common.sh"
+POLICY_PY="${AGENT_POLICY_PY:-$LIB_DIR/policy.py}"
+
+task_file=""
+worktree=""
+result_file=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --task-file) task_file="${2:-}"; shift 2 ;;
+    --worktree) worktree="${2:-}"; shift 2 ;;
+    --result-file) result_file="${2:-}"; shift 2 ;;
+    -h | --help)
+      sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+      exit 0
+      ;;
+    *) die "agent-claude: unknown argument: $1" 2 ;;
+  esac
+done
+[ -n "$task_file" ] || die "agent-claude: --task-file is required" 2
+[ -n "$worktree" ] || die "agent-claude: --worktree is required" 2
+[ -n "$result_file" ] || die "agent-claude: --result-file is required" 2
+[ -f "$task_file" ] || die "agent-claude: task file not found: $task_file" 2
+[ -d "$worktree" ] || die "agent-claude: worktree not found: $worktree" 2
+need_cmd python3 2
+
+engine_bin="claude"
+if [ "${AGENT_ENGINE_FAKE:-0}" = "1" ] && [ -n "${AGENT_FAKE_ENGINE_BIN:-}" ]; then
+  engine_bin="$AGENT_FAKE_ENGINE_BIN"
+fi
+need_cmd "$engine_bin" 2
+
+engine_command=("$engine_bin")
+if [ "${TEAM_CLAUDE_PROVIDER:-}" = claudeai ] && [ "${AGENT_ENGINE_FAKE:-0}" != 1 ]; then
+  engine_command=(python3 "$LIB_DIR/claude_subscription.py" run -- /usr/local/bin/claude)
+fi
+
+max_turns="${AGENT_CLAUDE_MAX_TURNS:-40}"
+prompt="$(python3 "$POLICY_PY" build-prompt --task "$task_file" --worktree "$worktree" --engine claude)"
+out="$(mktemp "${TMPDIR:-/tmp}/agent-claude.XXXXXX")"
+trap 'rm -f "$out"' EXIT
+trap 'rm -f "$out"; exit 124' TERM INT
+
+log "claude: task=$(json_get "$task_file" task_id) worktree=$worktree mode=${AGENT_ENGINE_FAKE:+fake}"
+cd "$worktree"
+rc=0
+budget_args=()
+if [ -n "${AGENT_RUN_MAX_COST_USD:-}" ]; then
+  budget_args=(--max-budget-usd "$AGENT_RUN_MAX_COST_USD")
+fi
+set +e
+if [ -n "${AGENT_CLAUDE_PERMISSION_MODE:-}" ]; then
+  "${engine_command[@]}" -p --output-format json --max-turns "$max_turns" \
+    ${budget_args[@]+"${budget_args[@]}"} --permission-mode "$AGENT_CLAUDE_PERMISSION_MODE" "$prompt" | tee "$out"
+else
+  "${engine_command[@]}" -p --output-format json --max-turns "$max_turns" ${budget_args[@]+"${budget_args[@]}"} "$prompt" | tee "$out"
+fi
+rc=${PIPESTATUS[0]}
+set -e
+
+# Raw engine output is kept as evidence in runs/<task_id>/stdout.log (agent-job
+# redacts it before anything is durable).
+python3 "$POLICY_PY" map-engine-output --engine claude --output "$out" --task "$task_file" \
+  --worktree "$worktree" --result "$result_file" --exit-code "$rc" >&2
+if [ "$rc" -ne 0 ]; then
+  log "claude exited rc=$rc"
+  exit 1
+fi
+exit 0

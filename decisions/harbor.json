@@ -1,0 +1,139 @@
+{
+  "project": "harbor",
+  "as_of": "2026-12-29",
+  "note": "Invented example register. Replace it with your own project's open decisions.",
+  "groups": [
+    {
+      "id": "leasing",
+      "name": "Leasing"
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance"
+    },
+    {
+      "id": "data",
+      "name": "Data and integrations"
+    },
+    {
+      "id": "launch",
+      "name": "Launch readiness"
+    }
+  ],
+  "items": [
+    {
+      "id": "lease-renewal-notice",
+      "group": "leasing",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": true,
+      "title": "Renewal notice period",
+      "question": "How long before a lease ends should Harbor send the renewal notice?",
+      "options": [
+        "60 days",
+        "90 days",
+        "Set per property"
+      ],
+      "context": "The renewal job needs one default before it can be scheduled.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Set per property, with 90 days as the default."
+    },
+    {
+      "id": "late-fee-rule",
+      "group": "leasing",
+      "kind": "decision",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "Automatic late fees",
+      "question": "Should Harbor add late fees automatically?",
+      "options": [],
+      "context": "Fees are calculated today but added by hand.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Keep it manual until reminders have run for a month."
+    },
+    {
+      "id": "work-order-priority",
+      "group": "maintenance",
+      "kind": "decision",
+      "answer_shape": "choice",
+      "blocking": true,
+      "title": "Work-order priority levels",
+      "question": "Which priority scale should work orders use?",
+      "options": [
+        "Urgent / normal",
+        "Urgent / high / normal / low"
+      ],
+      "context": "Vendors and tenants see these labels.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Four levels."
+    },
+    {
+      "id": "vendor-portal",
+      "group": "maintenance",
+      "kind": "flag",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "Vendor portal behind a flag",
+      "question": "Turn on the vendor portal for the pilot building?",
+      "options": [],
+      "context": "The portal is built and hidden behind a feature flag.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Yes, for one building."
+    },
+    {
+      "id": "tenant-id-shape",
+      "group": "data",
+      "kind": "adr",
+      "answer_shape": "choice",
+      "blocking": true,
+      "title": "Tenant identity",
+      "question": "What identifies a tenant across leases?",
+      "options": [
+        "Email address",
+        "Internal tenant id"
+      ],
+      "context": "Changing this later means a data migration.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Internal tenant id; email is only a contact detail."
+    },
+    {
+      "id": "accounting-write",
+      "group": "data",
+      "kind": "gate",
+      "answer_shape": "yes_no",
+      "blocking": true,
+      "title": "Write access to accounting",
+      "question": "May the accounting connector ever write?",
+      "options": [],
+      "context": "The connector is read-only today and tests enforce it.",
+      "doc_date": "2026-12-20",
+      "recommendation": "No.",
+      "gate": "G4"
+    },
+    {
+      "id": "retention-window",
+      "group": "data",
+      "kind": "decision",
+      "answer_shape": "free_text",
+      "blocking": null,
+      "title": "Document retention",
+      "question": "How long should signed leases and inspection photos be kept?",
+      "options": [],
+      "context": "Needed for the storage policy and the deletion job.",
+      "doc_date": "2026-12-20"
+    },
+    {
+      "id": "launch-checklist",
+      "group": "launch",
+      "kind": "checklist",
+      "answer_shape": "yes_no",
+      "blocking": false,
+      "title": "Backup restore rehearsal",
+      "question": "Has a restore from backup been rehearsed this month?",
+      "options": [],
+      "context": "A backup that has never been restored is not yet a backup.",
+      "doc_date": "2026-12-20",
+      "recommendation": "Do it before the pilot."
+    }
+  ]
+}
